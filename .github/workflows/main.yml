@@ -1,0 +1,68 @@
+name: Windows-10-Pro-RDP
+
+on:
+  workflow_dispatch: # Jalankan secara manual
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 360 # Maksimal 6 jam per sesi
+
+    steps:
+      - name: 1. Download & Ekstrak Ngrok
+        run: |
+          Invoke-WebRequest https://bin.equinox.io/c/bTs9arspBaH/ngrok-v3-stable-windows-amd64.zip -OutFile ngrok.zip
+          Expand-Archive ngrok.zip
+
+      - name: 2. Autentikasi Ngrok
+        run: |
+          .\ngrok\ngrok.exe config add-authtoken ${{ secrets.NGROK_AUTH_TOKEN }}
+
+      - name: 3. Konfigurasi Windows 10 Pro Mode & Optimasi
+        run: |
+          # Aktifkan RDP
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -Name "fDenyTSConnections" -Value 0
+          Enable-NetFirewallRule -DisplayGroup "Remote Desktop"
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' -Name "UserAuthentication" -Value 1
+          
+          # Matikan Server Manager (Biar terasa seperti Windows 10 Pro)
+          $reg = "HKLM:\SOFTWARE\Microsoft\ServerManager"
+          if (!(Test-Path $reg)) { New-Item -Path $reg -Force }
+          Set-ItemProperty -Path $reg -Name "DoNotOpenServerManagerAtLogon" -Value 1
+          
+          # Optimasi Performa (Ultimate Power Plan)
+          powercfg /s 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c
+          Write-Host "✅ Sistem dioptimalkan."
+
+      - name: 4. Buat Akun Administrator
+        run: |
+          $user = "AdminPro"
+          $pass = "Windows10Pro2026"
+          net user $user $pass /add
+          net localgroup administrators $user /add
+          Write-Host "✅ User: $user | Pass: $pass"
+
+      - name: 5. Jalankan Tunneling (Region Asia/Singapore)
+        run: |
+          # Menggunakan region 'ap' (Asia Pacific) untuk user Indonesia
+          Start-Process .\ngrok\ngrok.exe -ArgumentList "tcp --region ap 3389"
+          Start-Sleep -Seconds 12
+
+      - name: 6. Dapatkan Detail Koneksi
+        run: |
+          $json = Invoke-RestMethod http://localhost:4040/api/tunnels
+          $address = $json.tunnels[0].public_url
+          Write-Host "`n==========================================" -ForegroundColor Cyan
+          Write-Host "🚀 WINDOWS 10 PRO RDP READY" -ForegroundColor Cyan
+          Write-Host "=========================================="
+          Write-Host "ALAMAT IP  : $address" -ForegroundColor Yellow
+          Write-Host "USERNAME   : AdminPro" -ForegroundColor Yellow
+          Write-Host "PASSWORD   : Windows10Pro2026" -ForegroundColor Yellow
+          Write-Host "=========================================="
+
+      - name: 7. Menjaga Sesi (Keep Alive)
+        run: |
+          while ($true) {
+            Write-Host "[$(Get-Date -Format 'HH:mm:ss')] VPS Aktif..."
+            Start-Sleep -Seconds 300
+          }
